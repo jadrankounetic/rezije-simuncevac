@@ -56,6 +56,15 @@ var proc=(cp.c_opsk!==undefined&&cp.c_opsk!==null)?strujaHEP(kw,mj,cp):null;
 r.push({id:x.id,date:x.d,st:x.k,od:prev.d,kw:kw,dn:dn,dan:dn>0?kw/dn:0,proc:proc});
 prev=x;}
 return r;}
+var MJN=["sije\u010Danj","velja\u010Da","o\u017Eujak","travanj","svibanj","lipanj","srpanj","kolovoz","rujan","listopad","studeni","prosinac"];
+function grupe(kon){var g=[],map={};
+for(var i=0;i<kon.length;i++){var r=kon[i];var t=String(r.date).replace(/\.$/,"").split(".");
+var mm=t.length>1?t[1]:"",yy=t.length>2?t[2]:"";if(yy&&yy.length<3)yy="20"+yy;
+var key=yy+"-"+mm;var mi=parseInt(mm,10);
+var naziv=(mi>=1&&mi<=12&&yy)?(MJN[mi-1]+" "+yy):String(r.date);
+if(!map[key]){map[key]={key:key,naziv:naziv,rows:[],kw:0,dn:0,proc:0};g.push(map[key])}
+var q=map[key];q.rows.push(r);if(r.od){q.kw+=r.kw;q.dn+=r.dn;q.proc+=(r.proc||0)}}
+return g;}
 function calc(all,p){var ent=[],q;for(q=0;q<all.length;q++){if(!all[q].ko)ent.push(all[q])}
 var r=[];for(var i=1;i<ent.length;i++){var pv=ent[i-1],cu=ent[i];var cp=cu.p||p;
 var vm=cu.v-pv.v;var vt=vm*(cp.c_m3_v||0)+(cp.fix_v||0);
@@ -102,7 +111,7 @@ var ent=data?(data.entries||[]):[];
 var par=mergeP(data?data.params:null);
 var res=um(function(){return calc(ent,par)},[ent,par]);
 var kon=um(function(){return kontrole(ent,par)},[ent,par]);
-var kt=um(function(){var a={kw:0,dn:0,proc:0};for(var i=0;i<kon.length;i++){if(!kon[i].od)continue;a.kw+=kon[i].kw;a.dn+=kon[i].dn;a.proc+=(kon[i].proc||0)}return a},[kon]);
+var grp=um(function(){return grupe(kon)},[kon]);
 var st=um(function(){if(!res.length)return{};var t=0,v=0,s=0;for(var i=0;i<res.length;i++){t+=res[i].uk;v+=res[i].vt;s+=res[i].st}return{total:t,avg:t/res.length,voda:v,struja:s}},[res]);
 
 if(ld||!data)return e('div',{style:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"100vh",gap:12}},e('div',{style:{width:28,height:28,border:"3px solid #DDD8CF",borderTopColor:"#1B5BD6",borderRadius:"50%",animation:"sp .7s linear infinite"}}),e('div',{style:{fontSize:13,color:"#7F8C8D"}},"Spajanje..."));
@@ -132,16 +141,21 @@ kon.length?e('div',{style:{marginTop:20}},
 e('div',{style:{display:"flex",alignItems:"center",gap:8,marginBottom:8,flexWrap:"wrap"}},e('div',{style:{fontSize:14,fontWeight:800,fontFamily:"'Archivo',sans-serif"}},"Kontrolna ocitanja struje"),e('span',{style:{fontSize:9,fontWeight:800,letterSpacing:.5,background:C.srb,color:C.tx,padding:"3px 7px",borderRadius:4}},"INFORMATIVNO")),
 e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:600}},
 e('thead',null,e('tr',null,["Datum","Stanje kWh","Od prethodnog","Potroseno kWh","Dana","kWh/dan","Procjena EUR",""].map(function(h,i){return e('th',{key:i,style:{padding:"9px 6px",textAlign:i===0?"left":"right",fontWeight:800,color:C.tx,background:C.srb,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid #DBAE00",whiteSpace:"nowrap"}},h)}))),
-e('tbody',null,kon.map(function(r,i){var bg=i%2===0?"#fff":"#FFFBEA";var td={padding:"8px 6px",textAlign:"right",border:"1px solid "+C.bo};return e('tr',{key:r.id,style:{background:bg}},
+grp.map(function(g){var td={padding:"8px 6px",textAlign:"right",border:"1px solid "+C.bo};var tc={padding:"9px 6px",textAlign:"right",fontWeight:800,background:"#FFF4C2",border:"1px solid #DBAE00"};
+return e('tbody',{key:g.key},
+e('tr',null,e('td',{colSpan:8,style:{padding:"7px 9px",background:C.hb,color:"#fff",fontSize:10,fontWeight:800,letterSpacing:1.2,textTransform:"uppercase",border:"1px solid "+C.hb}},g.naziv)),
+g.rows.map(function(r,i){var bg=i%2===0?"#fff":"#FFFBEA";return e('tr',{key:r.id,style:{background:bg}},
 e('td',{style:{padding:"8px 6px",fontWeight:600,whiteSpace:"nowrap",border:"1px solid "+C.bo}},r.date),
 e('td',{style:Object.assign({},td,{color:C.mu,background:i%2===0?"#FAFBFE":"#F6F1DC"})},r.st),
-e('td',{style:Object.assign({},td,{color:C.mu,whiteSpace:"nowrap"})},r.od||"—"),
-e('td',{style:Object.assign({},td,{color:C.sr,fontWeight:700})},r.od?r.kw:"—"),
-e('td',{style:td},r.od?r.dn:"—"),
-e('td',{style:Object.assign({},td,{color:C.bl,fontWeight:700})},r.od&&r.dn>0?f2(r.dan):"—"),
-e('td',{style:Object.assign({},td,{fontWeight:800})},r.od&&r.proc!==null?f2(r.proc):"—"),
-e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"×")))})),function(){var tc={padding:"9px 6px",textAlign:"right",fontWeight:800,background:"#FFF4C2",border:"1px solid #DBAE00"};return e('tfoot',null,e('tr',null,e('td',{style:Object.assign({},tc,{textAlign:"left"})},"UKUPNO"),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:Object.assign({},tc,{color:C.sr})},kt.kw),e('td',{style:tc},kt.dn),e('td',{style:Object.assign({},tc,{color:C.bl})},kt.dn>0?f2(kt.kw/kt.dn):"\u2014"),e('td',{style:tc},f2(kt.proc)),e('td',{style:tc})))}())),
-e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Svaki redak pokazuje potrosnju od prethodnog ocitanja (obracunskog ili kontrolnog), pa se iznosi zbrajaju u ukupno. Procjena je informativna, po cijenama vazecim u trenutku unosa; kontrolna ocitanja ne ulaze u tablicu iznad, grafove ni ukupne iznose.")):null):null,
+e('td',{style:Object.assign({},td,{color:C.mu,whiteSpace:"nowrap"})},r.od||"\u2014"),
+e('td',{style:Object.assign({},td,{color:C.sr,fontWeight:700})},r.od?r.kw:"\u2014"),
+e('td',{style:td},r.od?r.dn:"\u2014"),
+e('td',{style:Object.assign({},td,{color:C.bl,fontWeight:700})},r.od&&r.dn>0?f2(r.dan):"\u2014"),
+e('td',{style:Object.assign({},td,{fontWeight:800})},r.od&&r.proc!==null?f2(r.proc):"\u2014"),
+e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"\u00D7")))}),
+e('tr',null,e('td',{style:Object.assign({},tc,{textAlign:"left",whiteSpace:"nowrap"})},"UKUPNO"),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:Object.assign({},tc,{color:C.sr})},g.kw),e('td',{style:tc},g.dn),e('td',{style:Object.assign({},tc,{color:C.bl})},g.dn>0?f2(g.kw/g.dn):"\u2014"),e('td',{style:tc},f2(g.proc)),e('td',{style:tc})))})
+)),
+e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Svaki redak pokazuje potrosnju od prethodnog ocitanja (obracunskog ili kontrolnog), a svaki mjesec ima svoj zbroj. Procjena je informativna, po cijenama vazecim u trenutku unosa; kontrolna ocitanja ne ulaze u tablicu iznad, grafove ni ukupne iznose.")):null):null,
 vw==="unos"?e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'Archivo',serif",marginBottom:16}},"Novo ocitanje"),e('div',{style:{background:C.cd,borderRadius:12,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",marginBottom:16}},
 e('div',{style:{marginBottom:14}},
 e('div',{style:{display:"flex",border:"1.5px solid "+C.bo,borderRadius:8,overflow:"hidden"}},
