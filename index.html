@@ -29,8 +29,25 @@ var AUTH=urlKey===SECRET;
 var e=React.createElement,us=React.useState,um=React.useMemo,ue=React.useEffect,uc=React.useCallback;
 var wLock=0;
 function norm(v){if(!v)return null;if(v.entries&&!Array.isArray(v.entries)){var a=[];for(var k in v.entries){if(v.entries[k])a.push(v.entries[k])}v.entries=a}if(!v.entries)v.entries=[];return v}
-function fbG(){if(!AUTH)return Promise.reject(new Error("no key"));return fetch(FB+"/simuncevac.json").then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(norm)}
-function fbS(d){if(!AUTH)return Promise.reject(new Error("no key"));return fetch(FB+"/simuncevac.json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})}
+function ck(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+function fbG(){if(!AUTH)return Promise.reject(new Error("no key"));
+return Promise.all([fetch(FB+"/simuncevac/params.json").then(ck),fetch(FB+"/simuncevac/entries.json").then(ck)])
+.then(function(a){if(a[0]==null&&a[1]==null)return null;return norm({params:a[0],entries:a[1]})})}
+function fbS(d){if(!AUTH)return Promise.reject(new Error("no key"));return fetch(FB+"/simuncevac.json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({params:d.params,entries:d.entries})}).then(ck)}
+function imgGet(id){if(!AUTH)return Promise.reject(new Error("no key"));return fetch(FB+"/simuncevac/slike/"+id+".json").then(ck)}
+function imgPut(id,s){if(!AUTH)return Promise.reject(new Error("no key"));return fetch(FB+"/simuncevac/slike/"+id+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(s)}).then(ck)}
+function imgDel(id){if(!AUTH)return Promise.reject(new Error("no key"));return fetch(FB+"/simuncevac/slike/"+id+".json",{method:"DELETE"}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return true})}
+function stisni(file,cb){var fr=new FileReader();
+fr.onload=function(){var img=new Image();
+img.onload=function(){var mx=1400,w=img.width,h=img.height;
+if(w>mx||h>mx){var k=Math.min(mx/w,mx/h);w=Math.round(w*k);h=Math.round(h*k)}
+var c=document.createElement('canvas');c.width=w;c.height=h;
+var x=c.getContext('2d');x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);
+var q=[0.7,0.55,0.4],out=null;
+for(var i=0;i<q.length;i++){out=c.toDataURL('image/jpeg',q[i]);if(out.length<560000)break}
+cb(out)};
+img.onerror=function(){cb(null)};img.src=fr.result};
+fr.onerror=function(){cb(null)};fr.readAsDataURL(file)}
 
 var defP={c_m3_v:1.68,fix_v:0,c_opsk:0.091324,c_dist:0.037608,c_prij:0.014716,c_oie:0.013239,c_sol:0.003982,c_solp:0.003982,n_omm:1.983,n_opsk:0.982,pdv_s:0.13,smece:0,kom:0,amis:0,hrt:10.62,ost:0};
 function mergeP(p){var o={};for(var k in defP)o[k]=defP[k];if(p){for(var k2 in p){if(p[k2]!==undefined&&p[k2]!==null)o[k2]=p[k2]}}return o}
@@ -76,9 +93,9 @@ else if(cp.c_energija!==undefined&&cp.c_energija!==null){
 sk=kwr;st=(kwr*((cp.c_energija||0)+(cp.c_mreza||0)+(cp.c_oie||0))+(cp.mjer||0))*(1+(cp.pdv_s||0));}
 else{sk=kwr+(cp.doi||0);st=sk*(cp.c_kwh_s||0)*(1+(cp.pdv_s||0));}
 var fx=(cp.smece||0)+(cp.kom||0)+(cp.amis||0)+(cp.hrt||0)+(cp.ost||0);
-r.push({id:cu.id,date:cu.d,sv:cu.v,sk2:cu.k,mj:mj,vm:vm,vt:vt,sk:sk,st:st,fx:fx,uk:vt+st+fx});}return r;}
+r.push({id:cu.id,date:cu.d,sv:cu.v,sk2:cu.k,mj:mj,vm:vm,vt:vt,sk:sk,st:st,fx:fx,uk:vt+st+fx,u:cu.u||null});}return r;}
 
-var C={bg:"#F4F6FB",cd:"#FFF",ac:"#E03131",bl:"#1B5BD6",bll:"#E7EFFF",blb:"#9DBCF5",vo:"#1B5BD6",sr:"#D97706",srb:"#F5C518",gr:"#E03131",tx:"#14213D",mu:"#5A6B8C",bo:"#C9D2E4",hb:"#10265F",ha:"#F5C518"};
+var C={bg:"#F4F6FB",cd:"#FFF",ac:"#E03131",bl:"#1B5BD6",bll:"#E7EFFF",blb:"#9DBCF5",vo:"#1B5BD6",sr:"#D97706",srb:"#F5C518",gr:"#E03131",tx:"#14213D",mu:"#5A6B8C",bo:"#C9D2E4",hb:"#10265F",ha:"#F5C518",ok:"#1E8E5A"};
 function fmt(n){return n==null||isNaN(n)?"\u2014":n.toLocaleString("hr-HR",{minimumFractionDigits:2,maximumFractionDigits:2})+" \u20AC"}
 function f2(n){return Math.round(n*100)/100}
 
@@ -101,18 +118,27 @@ var ns=us({v:"",k:"",dd:"",mm:"",yy:"",ko:false}),nr=ns[0],sN=ns[1];
 function upN(o){var n={};for(var q in nr)n[q]=nr[q];for(var w in o)n[w]=o[w];sN(n)}
 var ts=us(null),to=ts[0],sT=ts[1];
 var showT=uc(function(m){sT(m);setTimeout(function(){sT(null)},2000)},[]);
+var ps=us(null),pay=ps[0],sPay=ps[1];
+var zs=us(null),zoom=zs[0],sZoom=zs[1];
 
 ue(function(){fbG().then(function(v){if(v&&v.error)throw new Error(v.error);if(v&&v.params){setData(v);sC(true)}else{fbS(defD);setData(defD);sC(true)}sL(false)}).catch(function(){var b=null;try{b=JSON.parse(localStorage.getItem("rz-sim-bk"))}catch(x){}setData(b||defD);sC(false);sL(false)})},[]);
 ue(function(){if(!data)return;var iv=setInterval(function(){if(Date.now()-wLock<8000)return;fbG().then(function(v){if(v&&v.params){setData(v);sC(true);try{localStorage.setItem("rz-sim-bk",JSON.stringify(v))}catch(x){}}}).catch(function(){sC(false)})},5000);return function(){clearInterval(iv)}},[!!data]);
 
 function sv(nd){wLock=Date.now();setData(nd);try{localStorage.setItem("rz-sim-bk",JSON.stringify(nd))}catch(x){}fbS(nd).then(function(){sC(true)}).catch(function(){sC(false);showT("Nije spremljeno u bazu!")})}
+function danas(){var n=new Date();var d=String(n.getDate()),m=String(n.getMonth()+1);return{dd:d.length<2?"0"+d:d,mm:m.length<2?"0"+m:m,yy:String(n.getFullYear())}}
+function otvoriUplatu(r){var u=r.u||null;var t=danas();var p={id:r.id,date:r.date,uk:f2(r.uk),i:u&&u.i!=null?String(u.i):String(f2(r.uk)),dd:(u&&u.dd)||t.dd,mm:(u&&u.mm)||t.mm,yy:(u&&u.yy)||t.yy,img:null,ima:!!(u&&u.s),nova:false,bz:false,post:!!u};sPay(p);if(u&&u.s){imgGet(r.id).then(function(d){sPay(function(q){return q&&q.id===r.id?Object.assign({},q,{img:d||null}):q})}).catch(function(){})}}
+function upP(o){sPay(function(q){return q?Object.assign({},q,o):q})}
+function odabirSlike(ev){var f=ev.target.files&&ev.target.files[0];if(!f)return;upP({bz:true});stisni(f,function(d){if(!d){upP({bz:false});showT("Slika nije ucitana");return}upP({img:d,nova:true,ima:true,bz:false})})}
+function spremiUplatu(){if(!pay)return;var id=pay.id;var iz=parseFloat(String(pay.i).replace(",","."));if(isNaN(iz)){showT("Upisite iznos!");return}upP({bz:true});var zavrsi=function(ima){var ne=[];for(var i=0;i<(data.entries||[]).length;i++){var x=data.entries[i];if(x.id===id){var c={};for(var k in x)c[k]=x[k];c.u={i:f2(iz),dd:pay.dd,mm:pay.mm,yy:pay.yy,s:ima?1:0};ne.push(c)}else ne.push(x)}sv({entries:ne,params:data.params});sPay(null);showT("Uplata spremljena \u2713")};if(pay.nova&&pay.img){imgPut(id,pay.img).then(function(){zavrsi(true)}).catch(function(){upP({bz:false});showT("Slika nije spremljena!")})}else{zavrsi(!!pay.ima)}}
+function obrisiSliku(){if(!pay)return;upP({img:null,ima:false,nova:false});if(pay.post)imgDel(pay.id).catch(function(){})}
+function obrisiUplatu(){if(!pay)return;if(!window.confirm("Obrisati uplatu za "+pay.date+"?"))return;var id=pay.id;imgDel(id).catch(function(){});var ne=[];for(var i=0;i<(data.entries||[]).length;i++){var x=data.entries[i];if(x.id===id){var c={};for(var k in x)c[k]=x[k];delete c.u;ne.push(c)}else ne.push(x)}sv({entries:ne,params:data.params});sPay(null);showT("Uplata obrisana")}
 
 var ent=data?(data.entries||[]):[];
 var par=mergeP(data?data.params:null);
 var res=um(function(){return calc(ent,par)},[ent,par]);
 var kon=um(function(){return kontrole(ent,par)},[ent,par]);
 var grp=um(function(){return grupe(kon)},[kon]);
-var st=um(function(){if(!res.length)return{};var t=0,v=0,s=0;for(var i=0;i<res.length;i++){t+=res[i].uk;v+=res[i].vt;s+=res[i].st}return{total:t,avg:t/res.length,voda:v,struja:s}},[res]);
+var st=um(function(){if(!res.length)return{};var t=0,v=0,s=0,p=0;for(var i=0;i<res.length;i++){t+=res[i].uk;v+=res[i].vt;s+=res[i].st;if(res[i].u&&res[i].u.i!=null)p+=res[i].u.i}return{total:t,avg:t/res.length,voda:v,struja:s,upl:p}},[res]);
 
 if(ld||!data)return e('div',{style:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"100vh",gap:12}},e('div',{style:{width:28,height:28,border:"3px solid #DDD8CF",borderTopColor:"#1B5BD6",borderRadius:"50%",animation:"sp .7s linear infinite"}}),e('div',{style:{fontSize:13,color:"#7F8C8D"}},"Spajanje..."));
 
@@ -120,13 +146,14 @@ var setE=function(fn){sv({entries:fn(data.entries||[]),params:data.params})};
 var setPr=function(k,v){var np={};for(var y in data.params)np[y]=data.params[y];np[k]=v;sv({entries:data.entries,params:np})};
 
 function addR(){var dd=nr.dd&&nr.mm&&nr.yy?nr.dd+"."+nr.mm+"."+nr.yy+".":"";var isK=!!nr.ko;if(!dd||!nr.k||(!isK&&!nr.v)){showT("Popunite sva polja!");return}var snap={};for(var pk in par)snap[pk]=par[pk];var row={id:Date.now(),d:dd,v:isK?0:parseFloat(nr.v),k:parseFloat(nr.k),p:snap};if(isK)row.ko=true;setE(function(a){return a.concat(row)});sN({v:"",k:"",dd:"",mm:"",yy:"",ko:isK});showT(isK?"Kontrolno ocitanje dodano \u2713":"Dodano \u2713")}
-function delR(id){if(window.confirm("Stvarno zelite obrisat unos?")){setE(function(a){return a.filter(function(x){return x.id!==id})});showT("Obrisano")}}
-function rst(){var pw=window.prompt("Unesite lozinku:");if(pw==="1234"){sv(defD);showT("Resetirano")}else if(pw!==null){showT("Pogresna lozinka!")}}
+function delR(id){if(window.confirm("Stvarno zelite obrisat unos?")){var en=(data.entries||[]).filter(function(x){return x.id===id})[0];if(en&&en.u&&en.u.s)imgDel(id).catch(function(){});setE(function(a){return a.filter(function(x){return x.id!==id})});showT("Obrisano")}}
+function rst(){var pw=window.prompt("Unesite lozinku:");if(pw==="1234"){if(AUTH)fetch(FB+"/simuncevac/slike.json",{method:"DELETE"}).catch(function(){});sv(defD);showT("Resetirano")}else if(pw!==null){showT("Pogresna lozinka!")}}
 
 var bD=res.map(function(r){return{label:r.date,voda:f2(r.vt),struja:f2(r.st),fix:f2(r.fx)}});
 var lD=res.map(function(r){return{label:r.date,value:f2(r.uk)}});
 var nv=[{id:"tablica",l:"Tablica",i:"\u25A6"},{id:"unos",l:"Unos",i:"\u271A"},{id:"grafovi",l:"Grafovi",i:"\u25C9"},{id:"cijene",l:"Cijene",i:"\u2699"}];
 var ib={padding:"10px 12px",borderRadius:8,border:"1.5px solid "+C.bo,fontSize:14,fontFamily:"'Inter'",outline:"none",background:"#fff",width:"100%",boxSizing:"border-box"};
+var ov={position:"fixed",top:0,left:0,right:0,bottom:0};
 function SC(l,v,c){return e('div',{style:{flex:"1 1 110px",background:C.cd,borderRadius:10,overflow:"hidden",border:"1.5px solid "+C.bo,boxShadow:"0 2px 8px rgba(20,33,61,.06)"}},e('div',{style:{height:4,background:c}}),e('div',{style:{padding:"10px 12px"}},e('div',{style:{fontSize:9,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8}},l),e('div',{style:{fontSize:17,fontWeight:800,color:C.tx,marginTop:4,fontFamily:"'Archivo',sans-serif"}},fmt(v))))}
 
 return e('div',{style:{fontFamily:"'Inter',sans-serif",background:C.bg,minHeight:"100vh",color:C.tx,maxWidth:600,margin:"0 auto",paddingBottom:80}},
@@ -136,7 +163,7 @@ e('div',{style:{display:"flex",justifyContent:"space-between",alignItems:"center
 e('div',{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginTop:6,marginBottom:14}},e('div',{style:{fontSize:26,fontWeight:800,fontFamily:"'Archivo',sans-serif",letterSpacing:-.5}},"\u0160imun\u010Devac"),st.total>0?e('div',{style:{fontSize:13,color:C.hb,fontWeight:800,background:C.ha,padding:"4px 12px",borderRadius:6}},fmt(st.total)):null),
 e('div',{style:{display:"flex",height:5}},e('div',{style:{flex:3,background:C.bl}}),e('div',{style:{flex:1,background:C.ha}}),e('div',{style:{flex:1,background:C.ac}}))),
 e('div',{style:{padding:"14px 14px 0"}},
-vw==="tablica"?e('div',null,e('div',{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},SC("Prosjek/mj",st.avg,C.ac),SC("Voda",st.voda,C.bl),SC("Struja",st.struja,C.srb)),e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:660}},e('thead',null,e('tr',null,["Datum","Stanje vode","Voda m3","Voda EUR","Stanje struje","Struja kWh","Struja EUR","Fiksni","UKUPNO",""].map(function(h,i){return e('th',{key:i,style:{padding:"9px 6px",textAlign:i===0?"left":"right",fontWeight:700,color:"#fff",background:C.bl,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid "+C.bl,whiteSpace:"nowrap"}},h)}))),e('tbody',null,res.map(function(r,i){return e('tr',{key:r.id,style:{background:i%2===0?"#fff":"#F0F4FC"}},e('td',{style:{padding:"8px 6px",fontWeight:600,whiteSpace:"nowrap",border:"1px solid "+C.bo}},r.date),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.mu,background:i%2===0?"#FAFBFE":"#E9EFFA",border:"1px solid "+C.bo}},r.sv),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.bl,border:"1px solid "+C.bo}},f2(r.vm)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.bl,fontWeight:700,border:"1px solid "+C.bo}},f2(r.vt)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.mu,background:i%2===0?"#FAFBFE":"#E9EFFA",border:"1px solid "+C.bo}},r.sk2),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.sr,border:"1px solid "+C.bo}},Math.round(r.sk)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.sr,fontWeight:700,border:"1px solid "+C.bo}},f2(r.st)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.ac,border:"1px solid "+C.bo}},f2(r.fx)),e('td',{style:{padding:"8px 6px",textAlign:"right",fontWeight:800,border:"1px solid "+C.bo,background:i%2===0?"#FFFDF0":"#FFF9DC"}},f2(r.uk)),e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"\u00D7")))})))),!res.length?e('div',{style:{textAlign:"center",padding:30,color:C.mu}},"Dodajte barem 2 ocitanja"):null,
+vw==="tablica"?e('div',null,e('div',{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},SC("Prosjek/mj",st.avg,C.ac),SC("Voda",st.voda,C.bl),SC("Struja",st.struja,C.srb),SC("Uplaceno",st.upl,C.ok)),e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:660}},e('thead',null,e('tr',null,["Datum","Stanje vode","Voda m3","Voda EUR","Stanje struje","Struja kWh","Struja EUR","Fiksni","UKUPNO","Uplaceno",""].map(function(h,i){return e('th',{key:i,style:{padding:"9px 6px",textAlign:i===0?"left":"right",fontWeight:700,color:"#fff",background:C.bl,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid "+C.bl,whiteSpace:"nowrap"}},h)}))),e('tbody',null,res.map(function(r,i){return e('tr',{key:r.id,style:{background:i%2===0?"#fff":"#F0F4FC"}},e('td',{style:{padding:"8px 6px",fontWeight:600,whiteSpace:"nowrap",border:"1px solid "+C.bo}},r.date),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.mu,background:i%2===0?"#FAFBFE":"#E9EFFA",border:"1px solid "+C.bo}},r.sv),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.bl,border:"1px solid "+C.bo}},f2(r.vm)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.bl,fontWeight:700,border:"1px solid "+C.bo}},f2(r.vt)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.mu,background:i%2===0?"#FAFBFE":"#E9EFFA",border:"1px solid "+C.bo}},r.sk2),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.sr,border:"1px solid "+C.bo}},Math.round(r.sk)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.sr,fontWeight:700,border:"1px solid "+C.bo}},f2(r.st)),e('td',{style:{padding:"8px 6px",textAlign:"right",color:C.ac,border:"1px solid "+C.bo}},f2(r.fx)),e('td',{style:{padding:"8px 6px",textAlign:"right",fontWeight:800,border:"1px solid "+C.bo,background:i%2===0?"#FFFDF0":"#FFF9DC"}},f2(r.uk)),e('td',{style:{padding:3,textAlign:"right",border:"1px solid "+C.bo,background:i%2===0?"#F7FBF8":"#ECF6EF"}},e('button',{onClick:function(){otvoriUplatu(r)},title:"Uplata i uplatnica",style:{width:"100%",border:"none",background:"none",cursor:"pointer",fontFamily:"'Inter'",fontSize:12,fontWeight:800,padding:"5px 4px",textAlign:"right",whiteSpace:"nowrap",color:r.u?(Math.abs((r.u.i||0)-f2(r.uk))<0.005?C.ok:C.ac):C.mu}},r.u?(f2(r.u.i).toFixed(2)+(r.u.s?" \uD83D\uDCCE":"")):"+ dodaj")),e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"\u00D7")))})))),!res.length?e('div',{style:{textAlign:"center",padding:30,color:C.mu}},"Dodajte barem 2 ocitanja"):null,
 kon.length?e('div',{style:{marginTop:20}},
 e('div',{style:{display:"flex",alignItems:"center",gap:8,marginBottom:8,flexWrap:"wrap"}},e('div',{style:{fontSize:14,fontWeight:800,fontFamily:"'Archivo',sans-serif"}},"Kontrolna ocitanja struje"),e('span',{style:{fontSize:9,fontWeight:800,letterSpacing:.5,background:C.srb,color:C.tx,padding:"3px 7px",borderRadius:4}},"INFORMATIVNO")),
 e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:600}},
@@ -212,6 +239,29 @@ e('b',{style:{color:C.vo}},"Voda")," = m3 \u00D7 cijena + fiksna naknada",e('br'
 e('b',{style:{color:C.sr}},"Struja")," = [kWh \u00D7 (opskrba + distribucija + prijenos + OiE + solidarna \u2212 popust) + mj \u00D7 (OMM + naknada za opskrbu)] \u00D7 (1+PDV)",e('br'),
 e('b',null,"Ukupno")," = Voda + Struja + fiksni")),
 e('button',{onClick:rst,style:{width:"100%",background:"none",border:"1.5px solid #e74c3c",color:"#e74c3c",borderRadius:10,padding:12,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"'Inter'"}},"Vrati na pocetne podatke")):null),
+pay?e('div',{onClick:function(){if(!pay.bz)sPay(null)},style:Object.assign({},ov,{background:"rgba(16,38,95,.55)",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:14})},
+e('div',{onClick:function(ev){ev.stopPropagation()},style:{background:"#fff",borderRadius:14,width:"100%",maxWidth:380,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 20px 50px rgba(0,0,0,.3)"}},
+e('div',{style:{background:C.hb,color:"#fff",padding:"13px 16px"}},e('div',{style:{fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",opacity:.6}},"Uplata"),e('div',{style:{fontSize:17,fontWeight:800,fontFamily:"'Archivo',sans-serif",marginTop:2}},pay.date)),
+e('div',{style:{padding:16}},
+e('div',{style:{display:"flex",justifyContent:"space-between",fontSize:12,color:C.mu,paddingBottom:10,marginBottom:12,borderBottom:"1px solid "+C.bo}},e('span',null,"Obracunato"),e('span',{style:{fontWeight:800,color:C.tx}},fmt(pay.uk))),
+e('label',{style:{fontSize:11,fontWeight:700,color:C.ok,textTransform:"uppercase",letterSpacing:.8,display:"block",marginBottom:6}},"Stvarno uplaceno (EUR)"),
+e('input',{type:"number",step:"0.01",inputMode:"decimal",value:pay.i,onChange:function(x){upP({i:x.target.value})},style:Object.assign({},ib,{marginBottom:14,fontSize:20,fontWeight:800,textAlign:"center"})}),
+e('label',{style:{fontSize:11,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8,display:"block",marginBottom:6}},"Datum uplate"),
+e('div',{style:{display:"flex",gap:6,alignItems:"center",marginBottom:14}},
+e('select',{value:pay.dd,onChange:function(x){upP({dd:x.target.value})},style:Object.assign({},ib,{flex:1,textAlign:"center"})},function(){var o=[];for(var i=1;i<=31;i++){var v=i<10?"0"+i:String(i);o.push(e('option',{key:i,value:v},v))}return o}()),
+e('span',{style:{color:C.mu}},"."),
+e('select',{value:pay.mm,onChange:function(x){upP({mm:x.target.value})},style:Object.assign({},ib,{flex:1,textAlign:"center"})},function(){var o=[];for(var i=1;i<=12;i++){var v=i<10?"0"+i:String(i);o.push(e('option',{key:i,value:v},v))}return o}()),
+e('span',{style:{color:C.mu}},"."),
+e('select',{value:pay.yy,onChange:function(x){upP({yy:x.target.value})},style:Object.assign({},ib,{flex:1.2,textAlign:"center"})},function(){var o=[],cy=new Date().getFullYear();for(var i=cy-2;i<=cy+3;i++)o.push(e('option',{key:i,value:String(i)},i));return o}())),
+e('label',{style:{fontSize:11,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8,display:"block",marginBottom:6}},"Uplatnica"),
+pay.img?e('div',{style:{marginBottom:8}},e('img',{src:pay.img,onClick:function(){sZoom(pay.img)},style:{width:"100%",maxHeight:190,objectFit:"cover",borderRadius:8,border:"1.5px solid "+C.bo,cursor:"zoom-in",display:"block"}}),e('div',{style:{fontSize:10,color:C.mu,marginTop:4,textAlign:"center"}},"Dodirnite sliku za povecanje")):(pay.ima?e('div',{style:{fontSize:11,color:C.mu,marginBottom:8,padding:"10px",textAlign:"center",border:"1px dashed "+C.bo,borderRadius:8}},"Ucitavanje spremljene slike..."):null),
+e('label',{style:{display:"block",textAlign:"center",padding:"11px",borderRadius:8,border:"1.5px dashed "+C.blb,background:C.bll,color:C.bl,fontSize:12,fontWeight:700,cursor:"pointer",marginBottom:pay.ima?6:14}},pay.bz?"Obrada slike...":(pay.ima?"Promijeni sliku":"Slikaj ili odaberi uplatnicu"),e('input',{type:"file",accept:"image/*",capture:"environment",onChange:odabirSlike,style:{display:"none"}})),
+pay.ima?e('button',{onClick:obrisiSliku,style:{width:"100%",background:"none",border:"none",color:C.mu,fontSize:11,fontWeight:600,cursor:"pointer",marginBottom:14,fontFamily:"'Inter'",textDecoration:"underline"}},"Ukloni sliku"):null,
+e('div',{style:{display:"flex",gap:8}},
+e('button',{onClick:function(){if(!pay.bz)sPay(null)},style:{flex:1,background:"#fff",border:"1.5px solid "+C.bo,color:C.mu,borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"'Inter'"}},"Odustani"),
+e('button',{onClick:spremiUplatu,disabled:!!pay.bz,style:{flex:1.4,background:pay.bz?C.mu:C.ok,border:"none",color:"#fff",borderRadius:10,padding:12,fontSize:13,fontWeight:800,cursor:pay.bz?"default":"pointer",fontFamily:"'Inter'"}},pay.bz?"Spremanje...":"Spremi")),
+pay.post?e('button',{onClick:obrisiUplatu,style:{width:"100%",background:"none",border:"none",color:C.ac,fontSize:11,fontWeight:700,cursor:"pointer",marginTop:12,fontFamily:"'Inter'"}},"Obrisi uplatu"):null))):null,
+zoom?e('div',{onClick:function(){sZoom(null)},style:Object.assign({},ov,{background:"rgba(0,0,0,.92)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center",padding:10,cursor:"zoom-out"})},e('img',{src:zoom,style:{maxWidth:"100%",maxHeight:"100%",objectFit:"contain",borderRadius:6}}),e('div',{style:{position:"absolute",top:12,right:18,color:"#fff",fontSize:30,fontWeight:300}},"\u00D7")):null,
 e('div',{style:{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:600,background:C.cd,borderTop:"1.5px solid "+C.bo,display:"flex",padding:"0 0 10px",zIndex:50,boxShadow:"0 -4px 16px rgba(20,33,61,.08)"}},nv.map(function(n){return e('button',{key:n.id,onClick:function(){if(n.id==="unos"&&vw!=="unos"){var now=new Date();var td=String(now.getDate());td=td.length<2?"0"+td:td;var tm=String(now.getMonth()+1);tm=tm.length<2?"0"+tm:tm;var ty=String(now.getFullYear());upN({dd:td,mm:tm,yy:ty})}sV(n.id)},style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:2,padding:"0 0 5px",background:"none",border:"none",borderTop:vw===n.id?"3px solid "+C.ha:"3px solid transparent",cursor:"pointer",color:vw===n.id?C.bl:C.mu,fontFamily:"'Inter'"}},e('span',{style:{fontSize:18,marginTop:5}},n.i),e('span',{style:{fontSize:10,fontWeight:vw===n.id?800:500}},n.l))})));}
 
 ReactDOM.createRoot(document.getElementById('root')).render(e(App));
