@@ -88,14 +88,27 @@ return f2(os+f2(os*(cp.pdv_s||0)));}
 function kontrole(all,p){var r=[],prev=null;
 for(var i=0;i<all.length;i++){var x=all[i];
 if(!x.ko){prev=x;continue}
-if(!prev){r.push({id:x.id,date:x.d,t:x.t||null,st:x.k,od:null,kw:0,dn:0,dan:0,proc:null});prev=x;continue}
+if(!prev){r.push({id:x.id,date:x.d,t:x.t||null,tz:x.tz||null,st:x.k,od:null,kw:0,dn:0,dan:0,proc:null});prev=x;continue}
 var cp=x.p||p;var kw=Math.round(x.k-prev.k);var dn=danaT(prev,x);
 var mj=dn>0?Math.round(dn/30*100)/100:0;
 var proc=(cp.c_opsk!==undefined&&cp.c_opsk!==null)?strujaHEP(kw,mj,cp):null;
-r.push({id:x.id,date:x.d,t:x.t||null,st:x.k,od:prev.d,odt:prev.t||null,kw:kw,dn:dn,dan:dn>0?kw/dn:0,proc:proc});
+r.push({id:x.id,date:x.d,t:x.t||null,tz:x.tz||null,st:x.k,od:prev.d,odt:prev.t||null,kw:kw,dn:dn,dan:dn>0?kw/dn:0,proc:proc});
 prev=x;}
 return r;}
 var MJN=["sije\u010Danj","velja\u010Da","o\u017Eujak","travanj","svibanj","lipanj","srpanj","kolovoz","rujan","listopad","studeni","prosinac"];
+// temperatura zraka u zadnja 24 h prije ocitanja (Open-Meteo; Simuncevec, rezervno Sesvete)
+function temp24(dStr,tStr){var kraj=pdt(dStr,tStr);if(!kraj)return Promise.reject(new Error("datum"));if(!tStr){kraj=new Date(kraj.getFullYear(),kraj.getMonth(),kraj.getDate()+1)}
+ var poc=new Date(kraj.getTime()-24*3600000),ds=function(d){return d.getFullYear()+"-"+(d.getMonth()<9?"0":"")+(d.getMonth()+1)+"-"+(d.getDate()<10?"0":"")+d.getDate()};
+ var q="&hourly=temperature_2m&timezone=Europe%2FZagreb&start_date="+ds(poc)+"&end_date="+ds(kraj);
+ var lok=[{n:"Simuncevec",la:45.8789,lo:16.0906},{n:"Sesvete",la:45.8306,lo:16.1164}],hostovi=["https://api.open-meteo.com/v1/forecast","https://historical-forecast-api.open-meteo.com/v1/forecast"],pok=[];
+ lok.forEach(function(l){hostovi.forEach(function(h){pok.push({u:h+"?latitude="+l.la+"&longitude="+l.lo+q,n:l.n})})});
+ var probaj=function(i){if(i>=pok.length)return Promise.reject(new Error("nema podataka"));
+  return fetch(pok[i].u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(j){var h=j&&j.hourly;if(!h||!h.time)throw new Error("x");var v=[];
+   h.time.forEach(function(t,k){var x=h.temperature_2m[k];if(x==null)return;var p=t.split("T"),a=p[0].split("-"),b=p[1].split(":"),dt=new Date(+a[0],+a[1]-1,+a[2],+b[0],+b[1]||0).getTime();if(dt>poc.getTime()&&dt<=kraj.getTime())v.push(x)});
+   if(v.length<12)throw new Error("premalo");var sm=0,mn=1e9,mx=-1e9;v.forEach(function(x){sm+=x;if(x<mn)mn=x;if(x>mx)mx=x});
+   return{s:Math.round(sm/v.length*10)/10,mn:Math.round(mn*10)/10,mx:Math.round(mx*10)/10,h:v.length,lok:pok[i].n}}).catch(function(){return probaj(i+1)})};
+ return probaj(0)}
+function tTxt(x){return (x<0?"\u2212":"")+Math.abs(x).toFixed(1).replace(".",",")}
 function grupe(kon){var g=[],map={};
 for(var i=0;i<kon.length;i++){var r=kon[i];var t=String(r.date).replace(/\.$/,"").split(".");
 var mm=t.length>1?t[1]:"",yy=t.length>2?t[2]:"";if(yy&&yy.length<3)yy="20"+yy;
@@ -200,7 +213,11 @@ var ts=us(null),to=ts[0],sT=ts[1];
 var showT=uc(function(m){sT(m);setTimeout(function(){sT(null)},2000)},[]);
 var ps=us(null),pay=ps[0],sPay=ps[1];
 var zs=us(null),zoom=zs[0],sZoom=zs[1];
-var gS=us(0),gI=gS[0],sGI=gS[1];var mS=us(null),selMj=mS[0],sMj=mS[1];var kT=us(null),kTab=kT[0],sKTab=kT[1];var tS=us(null),temp=tS[0],sTemp=tS[1];
+var gS=us(0),gI=gS[0],sGI=gS[1];var mS=us(null),selMj=mS[0],sMj=mS[1];var kT=us(null),kTab=kT[0],sKTab=kT[1];var dop=React.useRef(false),dRef=React.useRef(null);dRef.current=data;
+function upisiT(m){var d=dRef.current;if(!d)return;var ch=false,en=(d.entries||[]).map(function(x){if(m[x.id]&&!x.tz){ch=true;return Object.assign({},x,{tz:m[x.id]})}return x});if(ch)sv({entries:en,params:d.params})}
+ue(function(){if(!data||dop.current)return;var bez=(data.entries||[]).filter(function(x){return x.ko&&!x.tz&&pd(x.d)}).slice(-15);if(!bez.length){dop.current=true;return}dop.current=true;var nove={};
+ bez.reduce(function(pr,x){return pr.then(function(){return temp24(x.d,x.t).then(function(tz){nove[x.id]=tz}).catch(function(){})})},Promise.resolve()).then(function(){if(!Object.keys(nove).length)return;
+  upisiT(nove)})},[!!data]);var tS=us(null),temp=tS[0],sTemp=tS[1];
 ue(function(){if(vw!=="grafovi"||temp||!data)return;var en=data.entries||[],od=null;en.forEach(function(x){var d=pd(x.d);if(d&&(!od||d<od))od=d});if(!od)return;
  var now=new Date(),min=new Date(now.getTime()-400*86400000);if(od<min)od=min;od=new Date(od.getTime()-86400000);
  var ds=function(d){return d.getFullYear()+"-"+(d.getMonth()<9?"0":"")+(d.getMonth()+1)+"-"+(d.getDate()<10?"0":"")+d.getDate()};
@@ -258,7 +275,7 @@ if(ld||!data)return e('div',{style:{display:"flex",flexDirection:"column",alignI
 var setE=function(fn){sv({entries:fn(data.entries||[]),params:data.params})};
 var setPr=function(k,v){var np={};for(var y in data.params)np[y]=data.params[y];np[k]=v;sv({entries:data.entries,params:np})};
 
-function addR(){var dd=nr.dd&&nr.mm&&nr.yy?nr.dd+"."+nr.mm+"."+nr.yy+".":"";var isK=!!nr.ko;if(!dd||!nr.k||(!isK&&!nr.v)){showT("Popunite sva polja!");return}var snap={};for(var pk in par)snap[pk]=par[pk];var row={id:Date.now(),d:dd,v:isK?0:parseFloat(nr.v),k:parseFloat(nr.k),p:snap};if(isK){row.ko=true;if(nr.hh&&nr.mi)row.t=nr.hh+":"+nr.mi}setE(function(a){return a.concat(row)});sN({v:"",k:"",dd:"",mm:"",yy:"",hh:nr.hh,mi:nr.mi,ko:isK});showT(isK?"Kontrolno ocitanje dodano \u2713":"Dodano \u2713")}
+function addR(){var dd=nr.dd&&nr.mm&&nr.yy?nr.dd+"."+nr.mm+"."+nr.yy+".":"";var isK=!!nr.ko;if(!dd||!nr.k||(!isK&&!nr.v)){showT("Popunite sva polja!");return}var snap={};for(var pk in par)snap[pk]=par[pk];var row={id:Date.now(),d:dd,v:isK?0:parseFloat(nr.v),k:parseFloat(nr.k),p:snap};if(isK){row.ko=true;if(nr.hh&&nr.mi)row.t=nr.hh+":"+nr.mi}setE(function(a){return a.concat(row)});sN({v:"",k:"",dd:"",mm:"",yy:"",hh:nr.hh,mi:nr.mi,ko:isK});showT(isK?"Kontrolno ocitanje dodano \u2713":"Dodano \u2713");if(isK)temp24(row.d,row.t).then(function(tz){var m={};m[row.id]=tz;upisiT(m);showT("Temperatura zapisana: \u00d8 "+tTxt(tz.s)+" \u00b0C")}).catch(function(){showT("Temperatura nije dostupna")})}
 function delR(id){if(window.confirm("Stvarno zelite obrisat unos?")){var en=(data.entries||[]).filter(function(x){return x.id===id})[0];if(en&&en.u&&en.u.s)imgDel(id).catch(function(){});setE(function(a){return a.filter(function(x){return x.id!==id})});showT("Obrisano")}}
 function rst(){var pw=window.prompt("Unesite lozinku:");if(pw==="1234"){if(AUTH)fetch(FB+"/simuncevac/slike.json",{method:"DELETE"}).catch(function(){});sv(defD);showT("Resetirano")}else if(pw!==null){showT("Pogresna lozinka!")}}
 
@@ -294,14 +311,15 @@ function(){var sel=(kTab&&grp.some(function(g){return g.key===kTab}))?kTab:(grp.
  return e('div',{className:"klizac",style:{display:"flex",gap:6,overflowX:"auto",paddingBottom:8,scrollbarWidth:"none"}},grp.slice().reverse().map(function(g,ix){var on=g.key===sel,tren=ix===0;
   return e('button',{key:g.key,onClick:function(){sKTab(g.key)},style:{flex:"0 0 auto",border:"1.5px solid "+(on?"#DBAE00":C.bo),background:on?C.srb:"#fff",color:C.tx,borderRadius:9,padding:"6px 11px",cursor:"pointer",fontFamily:"'Inter'",textAlign:"left"}},
    e('div',{style:{fontSize:11,fontWeight:on?800:600,whiteSpace:"nowrap"}},g.naziv+(tren?" \u2022":"")),e('div',{style:{fontSize:9,color:on?C.tx:C.mu,marginTop:1,whiteSpace:"nowrap"}},g.kw+" kWh \u00b7 "+g.rows.length+" ocit."))}))}(),
-e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:690}},
-e('thead',null,e('tr',null,["Datum","Sat","Stanje kWh","Od prethodnog","Potroseno kWh","Dana","kWh/dan","Procjena EUR",""].map(function(h,i){return e('th',{key:i,style:{padding:"9px 6px",textAlign:i===0?"left":"right",fontWeight:800,color:C.tx,background:C.srb,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid #DBAE00",whiteSpace:"nowrap"}},h)}))),
+e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:760}},
+e('thead',null,e('tr',null,["Datum","Sat","Temp. 24h","Stanje kWh","Od prethodnog","Potroseno kWh","Dana","kWh/dan","Procjena EUR",""].map(function(h,i){return e('th',{key:i,style:{padding:"9px 6px",textAlign:i===0?"left":"right",fontWeight:800,color:C.tx,background:C.srb,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid #DBAE00",whiteSpace:"nowrap"}},h)}))),
 grp.filter(function(g){var sel=(kTab&&grp.some(function(q){return q.key===kTab}))?kTab:(grp.length?grp[grp.length-1].key:null);return g.key===sel}).map(function(g){var td={padding:"8px 6px",textAlign:"right",border:"1px solid "+C.bo};var tc={padding:"9px 6px",textAlign:"right",fontWeight:800,background:"#FFF4C2",border:"1px solid #DBAE00"};
 return e('tbody',{key:g.key},
-e('tr',null,e('td',{colSpan:9,style:{padding:"7px 9px",background:C.hb,color:"#fff",fontSize:10,fontWeight:800,letterSpacing:1.2,textTransform:"uppercase",border:"1px solid "+C.hb}},g.naziv)),
+e('tr',null,e('td',{colSpan:10,style:{padding:"7px 9px",background:C.hb,color:"#fff",fontSize:10,fontWeight:800,letterSpacing:1.2,textTransform:"uppercase",border:"1px solid "+C.hb}},g.naziv)),
 g.rows.map(function(r,i){var bg=i%2===0?"#fff":"#FFFBEA";return e('tr',{key:r.id,style:{background:bg}},
 e('td',{style:{padding:"8px 6px",fontWeight:600,whiteSpace:"nowrap",border:"1px solid "+C.bo}},r.date),
 e('td',{style:Object.assign({},td,{textAlign:"center",color:r.t?C.tx:C.mu,fontWeight:r.t?700:400,whiteSpace:"nowrap"})},r.t||"\u2014"),
+e('td',{title:r.tz?("Zadnja 24 h, "+r.tz.lok+" (Open-Meteo): prosjek "+tTxt(r.tz.s)+", min "+tTxt(r.tz.mn)+", max "+tTxt(r.tz.mx)+" \u00b0C"):"",style:Object.assign({},td,{whiteSpace:"nowrap",lineHeight:1.15})},r.tz?[e('div',{key:1,style:{fontWeight:700,color:r.tz.s<0?"#2F6FC0":"#3F78C9"}},"\u00d8 "+tTxt(r.tz.s)+"\u00b0"),e('div',{key:2,style:{fontSize:9,color:C.mu}},tTxt(r.tz.mn)+" / "+tTxt(r.tz.mx))]:"\u2014"),
 e('td',{style:Object.assign({},td,{color:C.mu,background:i%2===0?"#FAFBFE":"#F6F1DC"})},r.st),
 e('td',{style:Object.assign({},td,{color:C.mu,whiteSpace:"nowrap"})},r.od||"\u2014"),
 e('td',{style:Object.assign({},td,{color:C.sr,fontWeight:700})},r.od?r.kw:"\u2014"),
@@ -309,9 +327,9 @@ e('td',{style:td},r.od?dnTxt(r.dn):"\u2014"),
 e('td',{style:Object.assign({},td,{color:C.bl,fontWeight:700})},r.od&&r.dn>0?f2(r.dan):"\u2014"),
 e('td',{style:Object.assign({},td,{fontWeight:800})},r.od&&r.proc!==null?f2(r.proc):"\u2014"),
 e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"\u00D7")))}),
-e('tr',null,e('td',{style:Object.assign({},tc,{textAlign:"left",whiteSpace:"nowrap"})},"UKUPNO"),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:Object.assign({},tc,{color:C.sr})},g.kw),e('td',{style:tc},dnTxt(g.dn)),e('td',{style:Object.assign({},tc,{color:C.bl})},g.dn>0?f2(g.kw/g.dn):"\u2014"),e('td',{style:tc},f2(g.proc)),e('td',{style:tc})))})
+e('tr',null,e('td',{style:Object.assign({},tc,{textAlign:"left",whiteSpace:"nowrap"})},"UKUPNO"),e('td',{style:tc}),function(){var tz=g.rows.filter(function(r){return r.tz});if(!tz.length)return e('td',{key:"tz",style:tc});var sm=0;tz.forEach(function(r){sm+=r.tz.s});return e('td',{key:"tz",style:Object.assign({},tc,{color:"#3F78C9",whiteSpace:"nowrap"})},"\u00d8 "+tTxt(sm/tz.length)+"\u00b0")}(),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:Object.assign({},tc,{color:C.sr})},g.kw),e('td',{style:tc},dnTxt(g.dn)),e('td',{style:Object.assign({},tc,{color:C.bl})},g.dn>0?f2(g.kw/g.dn):"\u2014"),e('td',{style:tc},f2(g.proc)),e('td',{style:tc})))})
 )),
-e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Svaki redak pokazuje potrosnju od prethodnog ocitanja (obracunskog ili kontrolnog), a svaki mjesec ima svoj zbroj. Kad je upisan sat, razdoblje se racuna na sat tocno, pa su dani prikazani s decimalama; obracunska ocitanja bez sata racunaju se od ponoci. Procjena je informativna, po cijenama vazecim u trenutku unosa; kontrolna ocitanja ne ulaze u tablicu iznad, grafove ni ukupne iznose.")):null):null,
+e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Svaki redak pokazuje potrosnju od prethodnog ocitanja (obracunskog ili kontrolnog), a svaki mjesec ima svoj zbroj. Temp. 24h: prosjek, minimum i maksimum temperature zraka u 24 sata prije ocitanja za Simuncevec (izvor: Open-Meteo), zapisuje se automatski kod unosa. Kad je upisan sat, razdoblje se racuna na sat tocno, pa su dani prikazani s decimalama; obracunska ocitanja bez sata racunaju se od ponoci. Procjena je informativna, po cijenama vazecim u trenutku unosa; kontrolna ocitanja ne ulaze u tablicu iznad, grafove ni ukupne iznose.")):null):null,
 vw==="unos"?e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'Archivo',serif",marginBottom:16}},"Novo ocitanje"),e('div',{style:{background:C.cd,borderRadius:12,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",marginBottom:16}},
 e('div',{style:{marginBottom:14}},
 e('div',{style:{display:"flex",border:"1.5px solid "+C.bo,borderRadius:8,overflow:"hidden"}},
